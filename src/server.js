@@ -13,28 +13,10 @@ if (process.env.TRUST_PROXY && /^\d+$/.test(process.env.TRUST_PROXY)) {
 }
 
 app.disable("x-powered-by");
-// app.use(
-//   cors({
-//     // origin: "https://shikvanta.ravendraksingh11.workers.dev"
-//     origin: process.env.FRONTEND_URL ||
-//       "http://localhost:5173",
-//   })
-// );
-
-// app.use(cors({
-//   origin: [
-//     "http://institexa.in/",
-//     "https://institexa.in/",
-//     "https://www.institexa.in",
-//   ],
-//   credentials: true,
-// }));
-
-const allowedOrigins = [
-  "http://institexa.in",
-  "https://institexa.in",
-  "https://www.institexa.in",
-];
+const allowedOrigins = (process.env.FRONTEND_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .filter(Boolean);
 
 app.use(
   cors({

@@ -1,6 +1,6 @@
 # Shikvanta API
 
-Base URL: `/api`. Send `Authorization: Bearer <token>` to every endpoint except health and login. All requests and responses use JSON. Login at `POST /auth/login` with `email` and `password`.
+Base URL: `/api`. Send `Authorization: Bearer <token>` to every endpoint except health and login. Most requests and responses use JSON; the legacy Word extraction endpoint accepts a multipart upload and returns JSON. Login at `POST /auth/login` with `email` and `password`.
 
 ## Super-admin
 
@@ -47,8 +47,13 @@ The public `POST /enquiries` route does not require an Authorization header. Enq
 | GET | `/fees/students/:studentId` | Fee invoice history for a student |
 | GET | `/fees/submissions/pending` | Pending student payment submissions; requires `database/migrations/005_student_fee_submissions.sql` (returns `503` if it has not been applied) |
 | PATCH | `/fees/:feeId/receive` | Record a full or partial receipt: optional `amount,paymentMethod,transactionId,paymentDate`; omit amount to receive the remaining balance |
-| POST | `/tests` | Create and assign a test. Needs `title,totalMarks,questions` (exactly 50), and `batchId` and/or `studentId`; optional `description,durationMinutes,testDate,dueDate`. Each question: `question` (supports plain text and Markdown, including `![alt](image-url)`), `optionA,optionB,optionC,optionD,correctOption,marks`. |
+| POST | `/tests` | Create and assign a test. Needs `title,totalMarks,questions` (exactly 50), and `batchId` and/or `studentId`; optional `courseId,description,durationMinutes,testDate,dueDate`. Each question: `question` (supports plain text and Markdown, including `![alt](image-url)`), `optionA,optionB,optionC,optionD,correctOption,marks`. Existing databases should apply `database/migrations/009_test_course_id.sql` to persist test course IDs. |
+| POST/PUT | `/tests/drafts` and `/tests/drafts/:id` | Save or update an institute test draft. Incomplete details and questions are allowed; drafts are not assigned to students until published. |
 | GET | `/tests/toppers/latest` | Toppers for the latest available test results (maximum 5) |
+| GET | `/tests/question-bank?search=&courseId=` | Search up to 50 items from the logged-in institute’s non-draft tests and imported question bank; optionally filter by course. The current test editor only allows adding MCQs with four options, a correct answer, and no internal-choice branch. |
+| POST | `/tests/question-import/duplicates` | Check up to 200 extracted question texts against the logged-in institute’s questions: `{ "questions": ["..."] }`. No document is uploaded or stored by this endpoint. |
+| POST | `/tests/question-import/doc` | Extract text from one legacy `.doc` file (maximum 20 MB). The authenticated upload is held in memory only and discarded after extraction. |
+| POST | `/tests/question-bank/import` | Persist only reviewed items with `approved: true`; requires `questions` with question text, type and positive marks. Supports optional `courseId,boardName,classLevel,subjectName,skipDuplicates`. Uploaded source files are never sent to or stored by this endpoint. |
 | PATCH | `/tests/:id/deactivate` | Close a test and create missed-test notifications |
 
 ## Student
@@ -70,4 +75,4 @@ Parents must have a `users` record with role `PARENT`, a `parents` record, and a
 
 ## Database setup
 
-For a new database, run `database/schema.sql`. For existing databases, run migrations in order: `001_test_module.sql`, `002_test_controls.sql`, [003_attendance_sessions.sql](database/migrations/003_attendance_sessions.sql), [004_fee_plans.sql](database/migrations/004_fee_plans.sql), [005_student_fee_submissions.sql](database/migrations/005_student_fee_submissions.sql), and [006_product_enquiries.sql](database/migrations/006_product_enquiries.sql). Configure `DATABASE_URL`, `JWT_SECRET`, and optionally `FRONTEND_URL`, then start with `npm run dev`.
+For a new database, run `database/schema.sql`. For existing databases, run migrations in order: `001_test_module.sql`, `002_test_controls.sql`, [003_attendance_sessions.sql](database/migrations/003_attendance_sessions.sql), [004_fee_plans.sql](database/migrations/004_fee_plans.sql), [005_student_fee_submissions.sql](database/migrations/005_student_fee_submissions.sql), [006_product_enquiries.sql](database/migrations/006_product_enquiries.sql), `007_test_result_declaration_date.sql`, `008_test_paragraphs.sql`, `009_test_course_id.sql`, and [010_question_import.sql](database/migrations/010_question_import.sql). Configure `DATABASE_URL`, `JWT_SECRET`, and optionally `FRONTEND_URL`, then start with `npm run dev`.

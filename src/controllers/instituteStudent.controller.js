@@ -342,9 +342,12 @@ async function getStudentRecord(req, res) {
                 `SELECT t.id AS test_id,t.title,t.total_marks,ta.started_at,
                     COALESCE(ta.submitted_at,sub.submitted_at) AS submitted_at,
                     tr.marks_obtained,
-                    COUNT(q.id)::int AS total_questions,
                     COUNT(q.id) FILTER (
-                      WHERE sub.answers ? q.id::text
+                      WHERE q.content_type='QUESTION'
+                    )::int AS total_questions,
+                    COUNT(q.id) FILTER (
+                      WHERE q.content_type='QUESTION'
+                        AND sub.answers ? q.id::text
                     )::int AS attempted_questions
                  FROM test_attempts ta
                  JOIN tests t ON t.id=ta.test_id AND t.institute_id=$2
