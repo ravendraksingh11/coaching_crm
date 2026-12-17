@@ -42,11 +42,22 @@ The public `POST /enquiries` route does not require an Authorization header. Enq
 | GET | `/institute/students/:id/record` | Student test attempts, fee balances and submissions, and completed attendance sessions |
 | POST | `/institute/students` | Add student: `name,email,password,admissionNumber`, optional parent/profile fields and `batchId`; fees: `feePaying` boolean and, when true, `feeFrequency` (`ONE_TIME` or `MONTHLY`) plus `feeAmount`. Monthly plans require a batch with an end date. |
 | PUT/DELETE | `/institute/students/:id` | Edit/delete student |
-| GET | `/fees/summary` | Pending counts, overdue counts, outstanding and received totals by fee frequency |
+| GET | `/fees/summary` | Existing pending counts, overdue counts, outstanding and lifetime received totals by fee frequency |
+| GET | `/fees/dashboard?startDate=&endDate=` | Date-filtered collection, total outstanding, collected students, and overdue students |
+| GET | `/fees/transactions?status=&frequency=&batchId=&startDate=&endDate=` | Institute fee items across paid, pending, partial, and overdue states (up to 500 records) |
 | GET | `/fees/pending?frequency=ONE_TIME\|MONTHLY` | Pending student fee items, optionally filtered by frequency |
 | GET | `/fees/students/:studentId` | Fee invoice history for a student |
 | GET | `/fees/submissions/pending` | Pending student payment submissions; requires `database/migrations/005_student_fee_submissions.sql` (returns `503` if it has not been applied) |
-| PATCH | `/fees/:feeId/receive` | Record a full or partial receipt: optional `amount,paymentMethod,transactionId,paymentDate`; omit amount to receive the remaining balance |
+| PATCH | `/fees/:feeId/receive` | Record a full or partial payment: `amount,paymentMethod,paymentDate`, optional `transactionId,remarks,idempotencyKey`. Returns receipt details; rejects payments above the current balance |
+| GET | `/fees/payments?startDate=&endDate=&search=&paymentMethod=` | Institute-scoped payment/refund history |
+| GET | `/fees/payments/:paymentId` | Payment details and institute receipt information |
+| POST | `/fees/payments/:paymentId/refund` | Append a partial/full refund transaction: `{ "amount", "reason", "idempotencyKey" }`; original payment is retained |
+| GET | `/fees/reports?type=&startDate=&endDate=` | CSV-ready `daily_collection`, `monthly_collection`, `outstanding_fees`, `overdue_fees`, `batch_collection`, `student_ledger`, `payment_mode`, or `adjustments_refunds` report rows |
+| GET | `/fees/reminders?daysAhead=7` | Read-only upcoming, due-today, and overdue balances (0–90 days); response marks delivery unconfigured and does not send messages |
+| GET/POST | `/fees/structures` | List or create course/batch fee structures, with one-time, monthly, quarterly, half-yearly, or custom schedules |
+| PATCH | `/fees/structures/:structureId/status` | Activate/deactivate a fee structure without deleting its assigned fee history: `{ "active": true }` |
+| POST | `/fees/structures/:structureId/assign` | Generate invoices for selected institute students: `{ "studentIds", "startDate", "discountAmount", "scholarshipAmount" }`; installment amounts are distributed in cents and assignments are deduplicated |
+| POST | `/fees/students/:studentId/fees/:feeId/adjustments` | Apply an audited discount or scholarship to an unpaid balance: `{ "adjustmentType": "DISCOUNT\|SCHOLARSHIP", "amount", "reason" }` |
 | POST | `/tests` | Create and assign a test. Needs `title,totalMarks,questions` (exactly 50), and `batchId` and/or `studentId`; optional `courseId,description,durationMinutes,testDate,dueDate`. Each question: `question` (supports plain text and Markdown, including `![alt](image-url)`), `optionA,optionB,optionC,optionD,correctOption,marks`. Existing databases should apply `database/migrations/009_test_course_id.sql` to persist test course IDs. |
 | POST/PUT | `/tests/drafts` and `/tests/drafts/:id` | Save or update an institute test draft. Incomplete details and questions are allowed; drafts are not assigned to students until published. |
 | GET | `/tests/toppers/latest` | Toppers for the latest available test results (maximum 5) |
@@ -55,6 +66,8 @@ The public `POST /enquiries` route does not require an Authorization header. Enq
 | POST | `/tests/question-import/doc` | Extract text from one legacy `.doc` file (maximum 20 MB). The authenticated upload is held in memory only and discarded after extraction. |
 | POST | `/tests/question-bank/import` | Persist only reviewed items with `approved: true`; requires `questions` with question text, type and positive marks. Supports optional `courseId,boardName,classLevel,subjectName,skipDuplicates`. Uploaded source files are never sent to or stored by this endpoint. |
 | PATCH | `/tests/:id/deactivate` | Close a test and create missed-test notifications |
+
+Fee dashboard, receipts, and structure endpoints require `database/migrations/011_fee_management_upgrade.sql` on existing databases. Apply the migration before deploying the upgraded fee UI. New databases created from `database/schema.sql` already include these fields and tables.
 
 ## Student
 

@@ -58,9 +58,9 @@ ON users(institute_id);
 CREATE INDEX idx_users_role
 ON users(role);
 
-==========================================
-SUBSCRIPTION PLANS
-==========================================
+-- ==========================================
+-- SUBSCRIPTION PLANS
+-- ==========================================
 
 CREATE TABLE subscription_plans (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -342,12 +342,24 @@ CREATE TABLE fees (
         NOT NULL DEFAULT 'PENDING',
 
     fee_frequency VARCHAR(20) NOT NULL DEFAULT 'ONE_TIME'
-        CHECK (fee_frequency IN ('ONE_TIME','MONTHLY')),
+        CHECK (fee_frequency IN ('ONE_TIME','MONTHLY','QUARTERLY','HALF_YEARLY','CUSTOM')),
     billing_period_start DATE,
     billing_period_end DATE,
+    fee_type VARCHAR(24) NOT NULL DEFAULT 'TUITION'
+        CHECK (fee_type IN ('TUITION','ADMISSION','CUSTOM')),
+    fee_structure_id UUID,
+    fee_structure_assignment_id UUID,
+    installment_number INTEGER,
+    installment_count INTEGER,
+    discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    scholarship_amount NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (scholarship_amount >= 0),
 
     created_at TIMESTAMP
         NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+ALTER TABLE fees ADD CONSTRAINT fees_installment_number_check CHECK (
+    (installment_number IS NULL AND installment_count IS NULL)
+    OR (installment_number > 0 AND installment_count >= installment_number)
 );
 
 CREATE UNIQUE INDEX uq_fees_student_monthly_period
@@ -383,9 +395,100 @@ CREATE TABLE payments (
     payment_date DATE
         NOT NULL DEFAULT CURRENT_DATE,
 
+    receipt_number VARCHAR(80) NOT NULL,
+    payment_type VARCHAR(16) NOT NULL DEFAULT 'PAYMENT',
+    original_payment_id UUID REFERENCES payments(id) ON DELETE RESTRICT,
+    recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    remarks TEXT,
+    idempotency_key VARCHAR(100),
+    fee_title_snapshot VARCHAR(255),
+    fee_frequency_snapshot VARCHAR(20),
+    billing_period_start_snapshot DATE,
+    billing_period_end_snapshot DATE,
+    balance_after NUMERIC(10,2),
+
     created_at TIMESTAMP
-        NOT NULL DEFAULT CURRENT_TIMESTAMP
+        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT payments_type_check CHECK (payment_type IN ('PAYMENT','REFUND')),
+    CONSTRAINT payments_refund_original_check CHECK (
+        (payment_type='PAYMENT' AND original_payment_id IS NULL)
+        OR (payment_type='REFUND' AND original_payment_id IS NOT NULL)
+    )
 );
+
+CREATE UNIQUE INDEX uq_payments_institute_receipt ON payments(institute_id,receipt_number);
+CREATE UNIQUE INDEX uq_payments_idempotency ON payments(institute_id,idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX idx_payments_institute_date ON payments(institute_id,payment_date DESC,created_at DESC);
+CREATE INDEX idx_payments_original_payment ON payments(original_payment_id) WHERE original_payment_id IS NOT NULL;
+
+CREATE TABLE fee_receipt_sequences (
+    institute_id UUID NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+    receipt_year INTEGER NOT NULL,
+    last_number BIGINT NOT NULL DEFAULT 0 CHECK (last_number >= 0),
+    PRIMARY KEY (institute_id,receipt_year)
+);
+
+CREATE TABLE fee_structures (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    institute_id UUID NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+    course_id UUID REFERENCES courses(id) ON DELETE CASCADE,
+    batch_id UUID REFERENCES batches(id) ON DELETE CASCADE,
+    title VARCHAR(255) NOT NULL,
+    fee_type VARCHAR(24) NOT NULL DEFAULT 'TUITION'
+        CHECK (fee_type IN ('TUITION','ADMISSION','CUSTOM')),
+    fee_frequency VARCHAR(20) NOT NULL
+        CHECK (fee_frequency IN ('ONE_TIME','MONTHLY','QUARTERLY','HALF_YEARLY','CUSTOM')),
+    amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+    custom_interval_months SMALLINT,
+    installment_count SMALLINT NOT NULL DEFAULT 1 CHECK (installment_count > 0),
+    due_day SMALLINT NOT NULL DEFAULT 1 CHECK (due_day BETWEEN 1 AND 28),
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (
+        (fee_frequency='CUSTOM' AND custom_interval_months IS NOT NULL AND custom_interval_months BETWEEN 1 AND 120)
+        OR (fee_frequency<>'CUSTOM' AND custom_interval_months IS NULL)
+    ),
+    CHECK (fee_frequency<>'ONE_TIME' OR installment_count=1),
+    CHECK (course_id IS NOT NULL OR batch_id IS NOT NULL)
+);
+
+CREATE INDEX idx_fee_structures_institute_active ON fee_structures(institute_id,active,created_at DESC);
+CREATE INDEX idx_fee_structures_course_batch ON fee_structures(course_id,batch_id);
+
+CREATE TABLE fee_structure_assignments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    institute_id UUID NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+    fee_structure_id UUID NOT NULL REFERENCES fee_structures(id) ON DELETE RESTRICT,
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    start_date DATE NOT NULL,
+    discount_amount NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
+    scholarship_amount NUMERIC(10,2) NOT NULL DEFAULT 0 CHECK (scholarship_amount >= 0),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE(fee_structure_id,student_id,start_date)
+);
+
+ALTER TABLE fees
+    ADD CONSTRAINT fees_structure_fk FOREIGN KEY (fee_structure_id) REFERENCES fee_structures(id) ON DELETE SET NULL,
+    ADD CONSTRAINT fees_structure_assignment_fk FOREIGN KEY (fee_structure_assignment_id) REFERENCES fee_structure_assignments(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX uq_fees_structure_installment ON fees(fee_structure_assignment_id,installment_number)
+    WHERE fee_structure_assignment_id IS NOT NULL;
+
+CREATE TABLE student_fee_adjustments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    institute_id UUID NOT NULL REFERENCES institutes(id) ON DELETE CASCADE,
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    fee_id UUID REFERENCES fees(id) ON DELETE SET NULL,
+    adjustment_type VARCHAR(16) NOT NULL CHECK (adjustment_type IN ('DISCOUNT','SCHOLARSHIP')),
+    amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+    reason VARCHAR(500) NOT NULL,
+    recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_fee_structure_assignments_student ON fee_structure_assignments(institute_id,student_id,created_at DESC);
+CREATE INDEX idx_student_fee_adjustments_student ON student_fee_adjustments(institute_id,student_id,created_at DESC);
 
 CREATE TABLE student_fee_payment_submissions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
