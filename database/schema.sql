@@ -651,6 +651,17 @@ CREATE TABLE test_assignments (
 CREATE INDEX idx_test_assignments_student ON test_assignments(student_id);
 CREATE INDEX idx_test_assignments_batch ON test_assignments(batch_id);
 
+CREATE TABLE push_devices (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    platform VARCHAR(20),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_push_devices_user ON push_devices(user_id);
+
 CREATE TABLE test_submissions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     test_id UUID NOT NULL REFERENCES tests(id) ON DELETE CASCADE,

@@ -1,5 +1,14 @@
 const pool = require("../../database/connection");
 const WordExtractor = require("word-extractor");
+const { sendTestAssigned } = require("../services/pushNotifications.service");
+
+async function notifyTestAssigned(assignment) {
+  try {
+    await sendTestAssigned(pool, assignment);
+  } catch (error) {
+    console.error("Test assignment push notification failed:", error);
+  }
+}
 
 const QUESTION_TYPES = new Set([
   "MCQ",
@@ -317,6 +326,13 @@ async function createTest(req, res) {
       ],
     );
     await client.query("COMMIT");
+    await notifyTestAssigned({
+      instituteId: req.user.instituteId,
+      testId: test.rows[0].id,
+      title,
+      batchId,
+      studentId,
+    });
     return res.status(201).json({ success: true, data: test.rows[0] });
   } catch (e) {
     await client.query("ROLLBACK");
@@ -742,6 +758,13 @@ async function updateInstituteTest(req, res) {
       );
     }
     await client.query("COMMIT");
+    await notifyTestAssigned({
+      instituteId: req.user.instituteId,
+      testId: req.params.id,
+      title: req.body.title,
+      batchId,
+      studentId,
+    });
     return res.json({ success: true, message: "Test updated" });
   } catch (e) {
     await client.query("ROLLBACK");

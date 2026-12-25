@@ -74,6 +74,7 @@ Fee dashboard, receipts, and structure endpoints require `database/migrations/01
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/tests/my` | Assigned active tests plus own results/submission state |
+| POST/DELETE | `/auth/push-devices` | Authenticated mobile user registers `{ "token": "FCM registration token", "platform": "ios" }` or removes `{ "token": "..." }`. Call POST after login and whenever the FCM token refreshes; DELETE on logout. |
 | GET | `/tests/:id` | Load assigned test questions (correct answers are never returned) |
 | POST | `/tests/:id/submit` | Submit once: `{ "answers": { "question-uuid": "A" } }`; returns marks and percentage |
 
@@ -88,4 +89,4 @@ Parents must have a `users` record with role `PARENT`, a `parents` record, and a
 
 ## Database setup
 
-For a new database, run `database/schema.sql`. For existing databases, run migrations in order: `001_test_module.sql`, `002_test_controls.sql`, [003_attendance_sessions.sql](database/migrations/003_attendance_sessions.sql), [004_fee_plans.sql](database/migrations/004_fee_plans.sql), [005_student_fee_submissions.sql](database/migrations/005_student_fee_submissions.sql), [006_product_enquiries.sql](database/migrations/006_product_enquiries.sql), `007_test_result_declaration_date.sql`, `008_test_paragraphs.sql`, `009_test_course_id.sql`, and [010_question_import.sql](database/migrations/010_question_import.sql). Configure `DATABASE_URL`, `JWT_SECRET`, and optionally `FRONTEND_URL`, then start with `npm run dev`.
+For a new database, run `database/schema.sql`. For existing databases, run migrations in order: `001_test_module.sql`, `002_test_controls.sql`, [003_attendance_sessions.sql](database/migrations/003_attendance_sessions.sql), [004_fee_plans.sql](database/migrations/004_fee_plans.sql), [005_student_fee_submissions.sql](database/migrations/005_student_fee_submissions.sql), [006_product_enquiries.sql](database/migrations/006_product_enquiries.sql), `007_test_result_declaration_date.sql`, `008_test_paragraphs.sql`, `009_test_course_id.sql`, [010_question_import.sql](database/migrations/010_question_import.sql), [011_fee_management_upgrade.sql](database/migrations/011_fee_management_upgrade.sql), and [012_push_devices.sql](database/migrations/012_push_devices.sql). Configure `DATABASE_URL`, `JWT_SECRET`, and optionally `FRONTEND_URL`. To send pushes, set `FIREBASE_SERVICE_ACCOUNT_JSON` to the Firebase service account JSON (or `GOOGLE_APPLICATION_CREDENTIALS` to its file path). Install dependencies with `npm install`, then start with `npm run dev`.
